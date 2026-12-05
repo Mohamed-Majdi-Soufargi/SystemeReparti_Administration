@@ -1,0 +1,19 @@
+{
+    "id":  39,
+    "name":  "stress-long",
+    "type":  "STRESS",
+    "status":  "COMPLETED",
+    "departmentId":  1,
+    "workerId":  "w2",
+    "attempt":  2,
+    "maxRetries":  2,
+    "requiredCpuMillis":  400,
+    "requiredMemMb":  400,
+    "priority":  2,
+    "timeoutSec":  180,
+    "inputFileId":  null,
+    "resultFileId":  34,
+    "submittedAt":  "2026-12-05T22:17:37.997535Z",
+    "startedAt":  "2026-12-05T22:18:11.942397Z",
+    "finishedAt":  "2026-12-05T22:19:15.430007Z"
+}

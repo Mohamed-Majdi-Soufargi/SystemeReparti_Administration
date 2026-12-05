@@ -1,0 +1,6 @@
+[Unit]
+Description=Remove stale Resource Marketplace task directories
+
+[Service]
+Type=oneshot
+ExecStart=/opt/marketplace/cleanup-tasks.sh

@@ -228,11 +228,12 @@ erDiagram
         int timeout_sec
         int attempt
         int max_retries
+        JSONB parameters
         bigint input_file
         bigint result_file
         timestamp submitted_at
         timestamp started_at
-        timestamp finished_at }
+        timestamp finished_at}
     task_events { bigint id PK
         bigint task_id FK
         int attempt

@@ -1,0 +1,1 @@
+{"name":"csv-stats","type":"CSV_STATS","requiredCpuMillis":200,"requiredMemMb":128,"priority":2,"timeoutSec":60,"maxRetries":1,"parameters":{}}

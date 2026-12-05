@@ -1,0 +1,1 @@
+{"name":"stress-oom","type":"STRESS","requiredCpuMillis":400,"requiredMemMb":400,"priority":2,"timeoutSec":120,"maxRetries":1,"parameters":{"seconds":10,"memMb":3000}}

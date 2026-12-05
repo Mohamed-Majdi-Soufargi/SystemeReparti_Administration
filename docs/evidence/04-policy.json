@@ -1,0 +1,8 @@
+{
+    "active":  "LEAST_LOADED",
+    "available":  [
+                      "ROUND_ROBIN",
+                      "LEAST_LOADED",
+                      "BEST_FIT"
+                  ]
+}

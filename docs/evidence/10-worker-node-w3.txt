@@ -1,0 +1,222 @@
+
+===== host =====
+ Static hostname: drm-worker-01
+       Icon name: computer-vm
+         Chassis: vm 🖴
+      Machine ID: cd29c33dd72d46ae92671ce84f18a9ca
+         Boot ID: e11f9e8513ce4d46b11cb3feb7505261
+  Virtualization: oracle
+Operating System: Ubuntu 24.04.5 LTS
+          Kernel: Linux 6.8.0-155-generic
+6.8.0-155-generic
+
+===== users: agent runs the worker, taskrunner runs the tasks =====
+uid=999(agent) gid=988(agent) groups=988(agent)
+uid=996(taskrunner) gid=987(taskrunner) groups=987(taskrunner)
+
+===== sudo rule (agent may start tasks as taskrunner through timeout and prlimit only) =====
+# Resource Marketplace: the worker agent runs each task as the unprivileged user taskrunner.
+agent ALL=(taskrunner) NOPASSWD: /usr/bin/timeout, /usr/bin/prlimit
+
+===== task area: tmpfs mount, permissions, ACL =====
+tmpfs on /var/lib/marketplace/tasks type tmpfs (rw,nosuid,nodev,noexec,relatime,size=262144k,mode=750,uid=999,gid=988,inode64)
+tmpfs /var/lib/marketplace/tasks tmpfs size=256m,mode=0750,uid=999,gid=988,nosuid,nodev,noexec 0 0
+drwxr-x---  3 agent agent 4096 Dec  5 22:07 /var/lib/marketplace
+drwxrwx---+ 2 agent agent   40 Dec  5 22:28 /var/lib/marketplace/tasks
+# file: /var/lib/marketplace/tasks
+# owner: agent
+# group: agent
+user::rwx
+user:taskrunner:rwx
+group::r-x
+mask::rwx
+other::---
+default:user::rwx
+default:user:taskrunner:rwx
+default:user:agent:rwx
+default:group::r-x
+default:mask::rwx
+default:other::---
+
+
+===== worker.env (secrets masked) =====
+WORKER_NAME="w3"
+WORKER_DEPARTMENT="C"
+OFFER_CPU_MILLIS="1500"
+OFFER_MEM_MB="1536"
+MAX_TASKS="2"
+BROKER_URL="tcp://192.168.1.11:61616?ha=true&reconnectAttempts=-1"
+BROKER_USER="artemis"
+BROKER_PASSWORD="********"
+WORKER_TOKEN="********"
+COORDINATOR_URLS="http://192.168.1.11:8080"
+TASK_DIR="/var/lib/marketplace/tasks"
+HEARTBEAT_SEC="5"
+SANDBOX_USER="taskrunner"
+
+===== systemd: status and enforced limits =====
+● marketplace-agent.service - Resource Marketplace worker agent
+     Loaded: loaded (/etc/systemd/system/marketplace-agent.service; enabled; preset: enabled)
+     Active: active (running) since Sat 2026-12-05 22:20:33 UTC; 22min ago
+       Docs: file:///opt/marketplace
+    Process: 4425 ExecStartPre=/opt/marketplace/prepare-task-dir.sh /var/lib/marketplace/tasks (code=exited, status=0/SUCCESS)
+   Main PID: 4429 (java)
+      Tasks: 24 (limit: 512)
+     Memory: 117.8M (max: 1.7G available: 1.6G peak: 370.2M)
+        CPU: 50.625s
+     CGroup: /system.slice/marketplace-agent.service
+             └─4429 /usr/bin/java -Xmx128m -XX:+UseSerialGC -jar /opt/marketplace/worker.jar
+
+Dec 05 22:20:35 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:20:35 INFO    Sent WORKER_REGISTER
+Dec 05 22:21:57 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:21:57 INFO    Assignment 43:1: STRESS (400m / 400 MB)
+Dec 05 22:21:57 drm-worker-01 sudo[4458]:    agent : PWD=/var/lib/marketplace/tasks/43-1 ; USER=taskrunner ; COMMAND=/usr/bin/timeout -k 3 180 /usr/bin/prlimit --cpu=190 --nproc=256 --nofile=1024 --fsize=536870912 -- /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400
+Restart=on-failure
+SuccessExitStatus=
+CPUQuotaPerSecUSec=1.750000s
+MemoryMax=1879048192
+TasksMax=512
+
+===== systemd: unit file =====
+[Unit]
+Description=Resource Marketplace worker agent
+Documentation=file:///opt/marketplace
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/marketplace/tasks
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+EnvironmentFile=/etc/marketplace/worker.env
+WorkingDirectory=/opt/marketplace
+
+# The task area is a tmpfs: permissions and ACLs are set again at every start (+ = runs as root)
+ExecStartPre=+/opt/marketplace/prepare-task-dir.sh /var/lib/marketplace/tasks
+ExecStart=/usr/bin/java -Xmx128m -XX:+UseSerialGC -jar /opt/marketplace/worker.jar
+
+Restart=on-failure
+RestartSec=5
+
+# Limits for the whole service = the agent plus every task it starts (offer + agent overhead)
+MemoryMax=1792M
+OOMPolicy=continue
+CPUQuota=175%
+TasksMax=512
+
+# Hardening. NoNewPrivileges is deliberately NOT set: the agent starts tasks as taskrunner through sudo.
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+# Logs go to the journal: journalctl -u marketplace-agent -f
+SyslogIdentifier=marketplace-agent
+
+[Install]
+WantedBy=multi-user.target
+
+===== systemd: cleanup timer =====
+NEXT                            LEFT LAST                              PASSED UNIT                           ACTIVATES
+Sat 2026-12-05 22:48:20 UTC 4min 57s Sat 2026-12-05 22:38:20 UTC     5min ago marketplace-cleanup.timer      marketplace-cleanup.service
+
+===== logrotate (dry run) =====
+warning: logrotate in debug mode does nothing except printing debug messages!  Consider using verbose mode (-v) instead if this is not what you want.
+
+reading config file /etc/logrotate.d/marketplace
+Reading state from file: /var/lib/logrotate/status
+state file /var/lib/logrotate/status does not exist
+Allocating hash table for state file, size 64 entries
+
+Handling 1 logs
+
+rotating pattern: /var/log/marketplace/*.log  weekly (8 rotations)
+empty log files are not rotated, old logs are removed
+considering log /var/log/marketplace/maintenance.log
+Creating new state
+  Now: 2026-12-05 22:43
+  Last rotated at 2026-12-05 22:00
+  log does not need rotating (log has already been rotated)
+
+===== firewall (ufw) =====
+Status: active
+Logging: on (low)
+Default: deny (incoming), deny (outgoing), disabled (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    192.168.1.0/24             # ssh from the admin network
+
+192.168.1.11 61616/tcp     ALLOW OUT   Anywhere                   # JMS broker
+192.168.1.11 8080/tcp      ALLOW OUT   Anywhere                   # coordinator API
+53                         ALLOW OUT   Anywhere                   # dns
+67/udp                     ALLOW OUT   Anywhere                   # dhcp
+123/udp                    ALLOW OUT   Anywhere                   # ntp
+80/tcp                     ALLOW OUT   Anywhere                   # web (apt)
+443/tcp                    ALLOW OUT   Anywhere                   # web (apt)
+53 (v6)                    ALLOW OUT   Anywhere (v6)              # dns
+67/udp (v6)                ALLOW OUT   Anywhere (v6)              # dhcp
+123/udp (v6)               ALLOW OUT   Anywhere (v6)              # ntp
+80/tcp (v6)                ALLOW OUT   Anywhere (v6)              # web (apt)
+443/tcp (v6)               ALLOW OUT   Anywhere (v6)              # web (apt)
+
+
+===== ssh hardening =====
+maxauthtries 3
+permitrootlogin no
+pubkeyauthentication yes
+passwordauthentication no
+kbdinteractiveauthentication no
+total 8
+-rw-r--r-- 1 root root 117 Dec  5 22:23 00-marketplace.conf
+-rw------- 1 root root  27 Dec  5 21:20 50-cloud-init.conf
+
+===== healthcheck.sh =====
+OK   agent: service marketplace-agent is active
+OK   broker: 192.168.1.11:61616 reachable
+OK   coordinator: http://192.168.1.11:8080 reachable
+OK   disk: task area 0% used
+OK   heartbeat: status ONLINE, last heartbeat 2 s ago
+
+===== cgroup vs host metrics (idle) =====
+
+Sampled over 2 s on drm-worker-01
+
+                       cgroup (this worker)       host (whole machine)
+CPU used               4 m                        1 % of 2 cores
+Memory used            117 MB (limit 1792 MB)     560 MB of 3915 MB
+Processes / load       24 in the cgroup           loadavg 0.08 0.03 0.04
+
+cgroup path: /sys/fs/cgroup/system.slice/marketplace-agent.service
+
+===== agent log (last 30 lines) =====
+Dec 05 22:18:10 drm-worker-01 systemd[1]: Starting marketplace-agent.service - Resource Marketplace worker agent...
+Dec 05 22:18:10 drm-worker-01 systemd[1]: Started marketplace-agent.service - Resource Marketplace worker agent.
+Dec 05 22:18:10 drm-worker-01 marketplace-agent[4215]: 2026-12-05 22:18:10 INFO    Worker w3 (dept C) offer 1500m / 1536 MB / 2 slots
+Dec 05 22:18:10 drm-worker-01 marketplace-agent[4215]: 2026-12-05 22:18:10 INFO    Metrics source: cgroup v2 at /sys/fs/cgroup/system.slice/marketplace-agent.service
+Dec 05 22:18:10 drm-worker-01 marketplace-agent[4215]: SLF4J(W): No SLF4J providers were found.
+Dec 05 22:18:10 drm-worker-01 marketplace-agent[4215]: SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+Dec 05 22:18:10 drm-worker-01 marketplace-agent[4215]: SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+Dec 05 22:18:12 drm-worker-01 marketplace-agent[4215]: 2026-12-05 22:18:12 INFO    Sent WORKER_REGISTER
+Dec 05 22:20:33 drm-worker-01 systemd[1]: Stopping marketplace-agent.service - Resource Marketplace worker agent...
+Dec 05 22:20:33 drm-worker-01 systemd[1]: marketplace-agent.service: Main process exited, code=exited, status=143/n/a
+Dec 05 22:20:33 drm-worker-01 systemd[1]: marketplace-agent.service: Failed with result 'exit-code'.
+Dec 05 22:20:33 drm-worker-01 systemd[1]: Stopped marketplace-agent.service - Resource Marketplace worker agent.
+Dec 05 22:20:33 drm-worker-01 systemd[1]: marketplace-agent.service: Consumed 3.325s CPU time.
+Dec 05 22:20:33 drm-worker-01 systemd[1]: Starting marketplace-agent.service - Resource Marketplace worker agent...
+Dec 05 22:20:33 drm-worker-01 systemd[1]: Started marketplace-agent.service - Resource Marketplace worker agent.
+Dec 05 22:20:34 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:20:34 INFO    Worker w3 (dept C) offer 1500m / 1536 MB / 2 slots
+Dec 05 22:20:34 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:20:34 INFO    Metrics source: cgroup v2 at /sys/fs/cgroup/system.slice/marketplace-agent.service
+Dec 05 22:20:34 drm-worker-01 marketplace-agent[4429]: SLF4J(W): No SLF4J providers were found.
+Dec 05 22:20:34 drm-worker-01 marketplace-agent[4429]: SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+Dec 05 22:20:34 drm-worker-01 marketplace-agent[4429]: SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+Dec 05 22:20:35 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:20:35 INFO    Sent WORKER_REGISTER
+Dec 05 22:21:57 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:21:57 INFO    Assignment 43:1: STRESS (400m / 400 MB)
+Dec 05 22:21:57 drm-worker-01 sudo[4458]:    agent : PWD=/var/lib/marketplace/tasks/43-1 ; USER=taskrunner ; COMMAND=/usr/bin/timeout -k 3 180 /usr/bin/prlimit --cpu=190 --nproc=256 --nofile=1024 --fsize=536870912 -- /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400
+Dec 05 22:21:57 drm-worker-01 sudo[4458]: pam_unix(sudo:session): session opened for user taskrunner(uid=996) by (uid=999)
+Dec 05 22:22:58 drm-worker-01 sudo[4458]: pam_unix(sudo:session): session closed for user taskrunner
+Dec 05 22:26:49 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:26:49 INFO    Assignment 47:1: STRESS (400m / 400 MB)
+Dec 05 22:26:49 drm-worker-01 sudo[5394]:    agent : PWD=/var/lib/marketplace/tasks/47-1 ; USER=taskrunner ; COMMAND=/usr/bin/timeout -k 3 180 /usr/bin/prlimit --cpu=190 --nproc=256 --nofile=1024 --fsize=536870912 -- /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400
+Dec 05 22:26:49 drm-worker-01 sudo[5394]: pam_unix(sudo:session): session opened for user taskrunner(uid=996) by (uid=999)
+Dec 05 22:27:50 drm-worker-01 sudo[5394]: pam_unix(sudo:session): session closed for user taskrunner
+Dec 05 22:28:50 drm-worker-01 marketplace-agent[4429]: 2026-12-05 22:28:50 WARNING Result upload failed for task 47: request timed out

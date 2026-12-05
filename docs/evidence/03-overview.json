@@ -1,0 +1,35 @@
+{
+    "workersOnline":  4,
+    "workersOffline":  0,
+    "tasksRunning":  0,
+    "tasksPending":  0,
+    "departments":  [
+                        {
+                            "departmentId":  1,
+                            "name":  "A",
+                            "offerCpuMillis":  500,
+                            "offerMemMb":  512,
+                            "reservedCpuMillis":  0,
+                            "reservedMemMb":  0,
+                            "workersOnline":  1
+                        },
+                        {
+                            "departmentId":  2,
+                            "name":  "B",
+                            "offerCpuMillis":  1000,
+                            "offerMemMb":  1024,
+                            "reservedCpuMillis":  0,
+                            "reservedMemMb":  0,
+                            "workersOnline":  1
+                        },
+                        {
+                            "departmentId":  3,
+                            "name":  "C",
+                            "offerCpuMillis":  3500,
+                            "offerMemMb":  3584,
+                            "reservedCpuMillis":  0,
+                            "reservedMemMb":  0,
+                            "workersOnline":  2
+                        }
+                    ]
+}

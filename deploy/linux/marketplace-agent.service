@@ -1,0 +1,38 @@
+[Unit]
+Description=Resource Marketplace worker agent
+Documentation=file:///opt/marketplace
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/marketplace/tasks
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+EnvironmentFile=/etc/marketplace/worker.env
+WorkingDirectory=/opt/marketplace
+
+# The task area is a tmpfs: permissions and ACLs are set again at every start (+ = runs as root)
+ExecStartPre=+/opt/marketplace/prepare-task-dir.sh /var/lib/marketplace/tasks
+ExecStart=/usr/bin/java -Xmx128m -XX:+UseSerialGC -jar /opt/marketplace/worker.jar
+
+Restart=on-failure
+SuccessExitStatus=143
+RestartSec=5
+
+# Limits for the whole service = the agent plus every task it starts (offer + agent overhead)
+MemoryMax=@MEMORY_MAX@M
+OOMPolicy=continue
+CPUQuota=@CPU_QUOTA@%
+TasksMax=512
+
+# Hardening. NoNewPrivileges is deliberately NOT set: the agent starts tasks as taskrunner through sudo.
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+# Logs go to the journal: journalctl -u marketplace-agent -f
+SyslogIdentifier=marketplace-agent
+
+[Install]
+WantedBy=multi-user.target

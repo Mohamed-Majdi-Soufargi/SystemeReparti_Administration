@@ -1,0 +1,69 @@
+{
+    "value":  [
+                  {
+                      "name":  "w0",
+                      "department":  "A",
+                      "hostname":  "worker-w0",
+                      "status":  "ONLINE",
+                      "offerCpuMillis":  500,
+                      "offerMemMb":  512,
+                      "maxTasks":  1,
+                      "reservedCpuMillis":  0,
+                      "reservedMemMb":  0,
+                      "runningTasks":  0,
+                      "cpuUsedMillis":  3,
+                      "memUsedMb":  98,
+                      "diskUsedMb":  0,
+                      "lastHeartbeat":  "2026-12-05T22:42:57.134197Z"
+                  },
+                  {
+                      "name":  "w1",
+                      "department":  "B",
+                      "hostname":  "worker-w1",
+                      "status":  "ONLINE",
+                      "offerCpuMillis":  1000,
+                      "offerMemMb":  1024,
+                      "maxTasks":  2,
+                      "reservedCpuMillis":  0,
+                      "reservedMemMb":  0,
+                      "runningTasks":  0,
+                      "cpuUsedMillis":  2,
+                      "memUsedMb":  108,
+                      "diskUsedMb":  0,
+                      "lastHeartbeat":  "2026-12-05T22:42:55.483537Z"
+                  },
+                  {
+                      "name":  "w2",
+                      "department":  "C",
+                      "hostname":  "worker-w2",
+                      "status":  "ONLINE",
+                      "offerCpuMillis":  2000,
+                      "offerMemMb":  2048,
+                      "maxTasks":  3,
+                      "reservedCpuMillis":  0,
+                      "reservedMemMb":  0,
+                      "runningTasks":  0,
+                      "cpuUsedMillis":  3,
+                      "memUsedMb":  120,
+                      "diskUsedMb":  0,
+                      "lastHeartbeat":  "2026-12-05T22:42:55.189695Z"
+                  },
+                  {
+                      "name":  "w3",
+                      "department":  "C",
+                      "hostname":  "drm-worker-01",
+                      "status":  "ONLINE",
+                      "offerCpuMillis":  1500,
+                      "offerMemMb":  1536,
+                      "maxTasks":  2,
+                      "reservedCpuMillis":  0,
+                      "reservedMemMb":  0,
+                      "runningTasks":  0,
+                      "cpuUsedMillis":  2,
+                      "memUsedMb":  118,
+                      "diskUsedMb":  0,
+                      "lastHeartbeat":  "2026-12-05T22:42:56.378638Z"
+                  }
+              ],
+    "Count":  4
+}

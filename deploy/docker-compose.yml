@@ -1,0 +1,157 @@
+# Dev stack: Postgres, Artemis, coordinator, workers w0..w2.
+# Run:   docker compose -f deploy/docker-compose.yml up -d --build
+# Check: curl.exe http://localhost:8080/api/workers   or open http://localhost:3000
+#
+# Container limits = offered capacity + ~256 MB / 0.25 core for the agent JVM itself.
+# (The offer is what tasks may use; the agent process also lives inside the container.)
+
+name: marketplace
+
+x-worker: &worker
+  build:
+    context: ..
+    dockerfile: worker/Dockerfile
+  image: marketplace-worker
+  restart: unless-stopped
+  depends_on:
+    artemis:
+      condition: service_healthy
+  # Size-limited tmpfs for task directories (counts against the container's memory).
+  tmpfs:
+    - /var/lib/marketplace/tasks:size=64m,mode=1777
+  networks: [worker-net]
+
+x-worker-env: &worker-env
+  BROKER_URL: tcp://artemis1:61616?ha=true&reconnectAttempts=-1
+  BROKER_USER: artemis
+  BROKER_PASSWORD: artemis
+  WORKER_TOKEN: shared-secret
+  COORDINATOR_URLS: http://coordinator1:8080
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: pg1
+    environment:
+      POSTGRES_DB: marketplace
+      POSTGRES_USER: marketplace
+      POSTGRES_PASSWORD: marketplace
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    networks: [backend-net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketplace -d marketplace"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  artemis:
+    image: apache/activemq-artemis:2.37.0
+    container_name: artemis1
+    environment:
+      ARTEMIS_USER: artemis
+      ARTEMIS_PASSWORD: artemis
+      ANONYMOUS_LOGIN: "false"
+    ports:
+      - "61616:61616"
+      - "8161:8161"
+    volumes:
+      - artemisdata:/var/lib/artemis-instance
+    networks: [backend-net, worker-net]
+    healthcheck:
+      test: ["CMD-SHELL", "/var/lib/artemis-instance/bin/artemis check node --user artemis --password artemis || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  coordinator:
+    build:
+      context: ..
+      dockerfile: coordinator/Dockerfile
+    container_name: coordinator1
+    environment:
+      DB_URL: jdbc:postgresql://pg1:5432/marketplace
+      DB_USER: marketplace
+      DB_PASSWORD: marketplace
+      BROKER_URL: tcp://artemis1:61616
+      BROKER_USER: artemis
+      BROKER_PASSWORD: artemis
+      WORKER_TOKEN: shared-secret
+      FILE_STORAGE_DIR: /data/files
+    volumes:
+      - coordinator-files:/data/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      artemis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    # worker-net too: workers download inputs / upload results through the coordinator REST API.
+    # They still cannot reach PostgreSQL, which is only on backend-net.
+    networks: [frontend-net, backend-net, worker-net]
+
+  frontend:
+    build:
+      context: ../frontend
+    container_name: dashboard
+    depends_on:
+      - coordinator
+    ports:
+      - "3000:80"
+    networks: [frontend-net]
+
+  w0:
+    <<: *worker
+    container_name: w0
+    hostname: worker-w0
+    cpus: 0.75
+    mem_limit: 768m
+    environment:
+      <<: *worker-env
+      WORKER_NAME: w0
+      WORKER_DEPARTMENT: A
+      OFFER_CPU_MILLIS: "500"
+      OFFER_MEM_MB: "512"
+      MAX_TASKS: "1"
+
+  w1:
+    <<: *worker
+    container_name: w1
+    hostname: worker-w1
+    cpus: 1.25
+    mem_limit: 1280m
+    environment:
+      <<: *worker-env
+      WORKER_NAME: w1
+      WORKER_DEPARTMENT: B
+      OFFER_CPU_MILLIS: "1000"
+      OFFER_MEM_MB: "1024"
+      MAX_TASKS: "2"
+
+  w2:
+    <<: *worker
+    container_name: w2
+    hostname: worker-w2
+    cpus: 2.25
+    mem_limit: 2304m
+    environment:
+      <<: *worker-env
+      WORKER_NAME: w2
+      WORKER_DEPARTMENT: C
+      OFFER_CPU_MILLIS: "2000"
+      OFFER_MEM_MB: "2048"
+      MAX_TASKS: "3"
+
+volumes:
+  pgdata:
+  artemisdata:
+  coordinator-files:
+
+networks:
+  frontend-net:
+  backend-net:
+  worker-net:

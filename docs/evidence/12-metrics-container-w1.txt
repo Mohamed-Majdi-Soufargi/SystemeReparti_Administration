@@ -1,0 +1,15 @@
+Sampled over 2 s on worker-w1
+
+                       cgroup (this worker)       host (whole machine)
+CPU used               54 m                       2 % of 1 cores
+Memory used            113 MB (limit 1280 MB)     5139 MB of 7612 MB
+Processes / load       27 in the cgroup           loadavg 0.52 0.55 0.63
+
+cgroup path: /sys/fs/cgroup
+docker : bash: line 46: $'\r': command not found
+At C:\Users\medma\IdeaProjects\SystemeReparti_Administration\scripts\collect-evidence.ps1:54 char:56
++ ... -$HostWorker.txt" ($script | docker exec -i $HostWorker bash -s 2>&1)
++                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (bash: line 46: $'\r': command not found:String) [], RemoteEx 
+   ception
+    + FullyQualifiedErrorId : NativeCommandError

@@ -1,0 +1,4 @@
+# shell scripts and unit files must keep LF line endings, also on Windows checkouts
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf

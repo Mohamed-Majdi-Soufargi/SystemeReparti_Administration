@@ -1,0 +1,1 @@
+{"name":"primes","type":"PRIME_COMPUTE","requiredCpuMillis":400,"requiredMemMb":128,"priority":2,"timeoutSec":120,"maxRetries":1,"parameters":{"limit":5000000}}

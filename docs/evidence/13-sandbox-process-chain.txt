@@ -1,0 +1,5 @@
+tasks submitted: 48, 49, 50, 51
+
+root     sudo -n -u taskrunner /usr/bin/timeout -k 3 180 /usr/bin/prlimit --cpu=190 --nproc=256 --nofile=1024 --fsize=536870912 -- /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400
+taskrun+ /usr/bin/timeout -k 3 180 /usr/bin/prlimit --cpu=190 --nproc=256 --nofile=1024 --fsize=536870912 -- /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400
+taskrun+ /usr/lib/jvm/java-17-openjdk-amd64/bin/java -Xmx264m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -cp /opt/marketplace/worker.jar org.example.worker.workload.StressMain 60 200 400

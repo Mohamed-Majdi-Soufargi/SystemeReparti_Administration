@@ -1,0 +1,13 @@
+NAMES             STATUS                    PORTS
+dashboard         Up 22 minutes             0.0.0.0:3000->80/tcp, [::]:3000->80/tcp
+coordinator1      Up 22 minutes             0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+w2                Up 22 minutes (healthy)   
+w1                Up 22 minutes (healthy)   
+w0                Up 22 minutes (healthy)   
+pg1               Up 27 hours (healthy)     0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+artemis1          Up 27 hours (healthy)     0.0.0.0:8161->8161/tcp, [::]:8161->8161/tcp, 0.0.0.0:61616->61616/tcp, [::]:61616->61616/tcp
+namenode          Up 27 hours (healthy)     0.0.0.0:9000->9000/tcp, [::]:9000->9000/tcp, 0.0.0.0:9870->9870/tcp, [::]:9870->9870/tcp
+historyserver     Up 27 hours (healthy)     8188/tcp
+datanode          Up 27 hours (healthy)     9864/tcp
+resourcemanager   Up 27 hours (healthy)     8088/tcp
+nodemanager       Up 27 hours (healthy)     8042/tcp

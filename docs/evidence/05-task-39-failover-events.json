@@ -1,0 +1,213 @@
+{
+    "value":  [
+                  {
+                      "id":  607,
+                      "attempt":  0,
+                      "term":  1,
+                      "eventType":  "SUBMITTED",
+                      "message":  "Submitted by alice",
+                      "createdAt":  "2026-12-05T22:17:37.997535Z"
+                  },
+                  {
+                      "id":  608,
+                      "attempt":  0,
+                      "term":  1,
+                      "eventType":  "PENDING",
+                      "message":  "Queued",
+                      "createdAt":  "2026-12-05T22:17:37.997535Z"
+                  },
+                  {
+                      "id":  615,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "DECISION",
+                      "message":  "Placed on w3 by LEAST_LOADED (overflow: own department has no eligible worker): scores w1 0.584, w2 0.775, w3 1.000; rejected: w0 (CPU: need 400m, free 100m)",
+                      "createdAt":  "2026-12-05T22:17:38.447059Z"
+                  },
+                  {
+                      "id":  616,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "SCHEDULED",
+                      "message":  "Reserved 400m / 400 MB on w3",
+                      "createdAt":  "2026-12-05T22:17:38.447059Z"
+                  },
+                  {
+                      "id":  619,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "RUNNING",
+                      "message":  "Started on w3",
+                      "createdAt":  "2026-12-05T22:17:38.750472Z"
+                  },
+                  {
+                      "id":  623,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "0% HELD 200 MB",
+                      "createdAt":  "2026-12-05T22:17:40.531767Z"
+                  },
+                  {
+                      "id":  627,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "10% PROGRESS 10",
+                      "createdAt":  "2026-12-05T22:17:46.623248Z"
+                  },
+                  {
+                      "id":  631,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "20% PROGRESS 20",
+                      "createdAt":  "2026-12-05T22:17:52.516254Z"
+                  },
+                  {
+                      "id":  641,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "LOST",
+                      "message":  "worker w3 is OFFLINE (heartbeat timeout)",
+                      "createdAt":  "2026-12-05T22:18:11.881530Z"
+                  },
+                  {
+                      "id":  642,
+                      "attempt":  1,
+                      "term":  1,
+                      "eventType":  "PENDING",
+                      "message":  "Retry 1 of 2: back to the queue, attempt 2 next",
+                      "createdAt":  "2026-12-05T22:18:11.881530Z"
+                  },
+                  {
+                      "id":  643,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "DECISION",
+                      "message":  "Placed on w2 by LEAST_LOADED (overflow: own department has no eligible worker): scores w1 0.584, w2 0.775; rejected: w0 (CPU: need 400m, free 100m)",
+                      "createdAt":  "2026-12-05T22:18:11.928430Z"
+                  },
+                  {
+                      "id":  644,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "SCHEDULED",
+                      "message":  "Reserved 400m / 400 MB on w2",
+                      "createdAt":  "2026-12-05T22:18:11.928430Z"
+                  },
+                  {
+                      "id":  645,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "RUNNING",
+                      "message":  "Started on w2",
+                      "createdAt":  "2026-12-05T22:18:11.942397Z"
+                  },
+                  {
+                      "id":  646,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "0% HELD 200 MB",
+                      "createdAt":  "2026-12-05T22:18:15.499376Z"
+                  },
+                  {
+                      "id":  650,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "10% PROGRESS 10",
+                      "createdAt":  "2026-12-05T22:18:21.439145Z"
+                  },
+                  {
+                      "id":  654,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "20% PROGRESS 20",
+                      "createdAt":  "2026-12-05T22:18:27.445322Z"
+                  },
+                  {
+                      "id":  658,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "30% PROGRESS 30",
+                      "createdAt":  "2026-12-05T22:18:33.455747Z"
+                  },
+                  {
+                      "id":  662,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "40% PROGRESS 40",
+                      "createdAt":  "2026-12-05T22:18:39.469197Z"
+                  },
+                  {
+                      "id":  670,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "50% PROGRESS 50",
+                      "createdAt":  "2026-12-05T22:18:45.481492Z"
+                  },
+                  {
+                      "id":  674,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "60% PROGRESS 60",
+                      "createdAt":  "2026-12-05T22:18:51.413883Z"
+                  },
+                  {
+                      "id":  675,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "70% PROGRESS 70",
+                      "createdAt":  "2026-12-05T22:18:57.420568Z"
+                  },
+                  {
+                      "id":  676,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "80% PROGRESS 80",
+                      "createdAt":  "2026-12-05T22:19:03.431134Z"
+                  },
+                  {
+                      "id":  677,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "90% PROGRESS 90",
+                      "createdAt":  "2026-12-05T22:19:09.443588Z"
+                  },
+                  {
+                      "id":  678,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "100% PROGRESS 100",
+                      "createdAt":  "2026-12-05T22:19:15.357181Z"
+                  },
+                  {
+                      "id":  679,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "PROGRESS",
+                      "message":  "100% DONE seconds=60 memMb=200 cpuMillis=400 held=true",
+                      "createdAt":  "2026-12-05T22:19:15.365865Z"
+                  },
+                  {
+                      "id":  680,
+                      "attempt":  2,
+                      "term":  1,
+                      "eventType":  "COMPLETED",
+                      "message":  "Exit 0 in 63632 ms: ok",
+                      "createdAt":  "2026-12-05T22:19:15.430007Z"
+                  }
+              ],
+    "Count":  26
+}

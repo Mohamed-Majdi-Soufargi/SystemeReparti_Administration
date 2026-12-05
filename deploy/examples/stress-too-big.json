@@ -1,0 +1,1 @@
+{"name":"stress-too-big","type":"STRESS","requiredCpuMillis":400,"requiredMemMb":5000,"priority":2,"timeoutSec":60,"maxRetries":0,"parameters":{"seconds":5,"memMb":10}}

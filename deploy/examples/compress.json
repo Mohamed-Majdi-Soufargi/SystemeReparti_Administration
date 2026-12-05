@@ -1,0 +1,1 @@
+{"name":"compress","type":"FILE_COMPRESS","requiredCpuMillis":200,"requiredMemMb":128,"priority":2,"timeoutSec":60,"maxRetries":1,"parameters":{}}

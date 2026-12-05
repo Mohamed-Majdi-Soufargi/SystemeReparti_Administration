@@ -1,0 +1,1 @@
+{"name":"stress-timeout","type":"STRESS","requiredCpuMillis":400,"requiredMemMb":400,"priority":2,"timeoutSec":5,"maxRetries":1,"parameters":{"seconds":30,"memMb":100}}

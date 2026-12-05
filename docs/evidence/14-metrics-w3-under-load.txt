@@ -1,0 +1,8 @@
+Sampled over 2 s on drm-worker-01
+
+                       cgroup (this worker)       host (whole machine)
+CPU used               285 m                      4 % of 2 cores
+Memory used            370 MB (limit 1792 MB)     780 MB of 3915 MB
+Processes / load       44 in the cgroup           loadavg 0.06 0.03 0.04
+
+cgroup path: /sys/fs/cgroup/system.slice/marketplace-agent.service

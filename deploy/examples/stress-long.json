@@ -1,0 +1,1 @@
+{"name":"stress-long","type":"STRESS","requiredCpuMillis":400,"requiredMemMb":400,"priority":2,"timeoutSec":180,"maxRetries":2,"parameters":{"seconds":60,"memMb":200}}
