@@ -1,8 +1,10 @@
 package org.example.coordinator.db;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.example.common.dto.MetricPoint;
 import org.example.common.dto.WorkerView;
 import org.example.common.model.WorkerStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,6 +80,19 @@ public class WorkerRepository {
                 WHERE status IN ('ONLINE', 'DEGRADED') AND last_heartbeat < now() - ? * interval '1 second'
                 RETURNING name
                 """, String.class, suspectSec);
+    }
+
+    /** Metric points of one worker inside [from, to], oldest first (contracts section 6). */
+    public List<MetricPoint> findMetrics(String name, Instant from, Instant to) {
+        return jdbc.query("""
+                SELECT m.collected_at, m.cpu_used_m, m.mem_used_mb, m.disk_used_mb
+                FROM metrics m JOIN workers w ON w.id = m.worker_id
+                WHERE w.name = ? AND m.collected_at >= ? AND m.collected_at <= ?
+                ORDER BY m.collected_at
+                """,
+                (rs, i) -> new MetricPoint(rs.getTimestamp("collected_at").toInstant(),
+                        rs.getInt("cpu_used_m"), rs.getInt("mem_used_mb"), rs.getInt("disk_used_mb")),
+                name, Timestamp.from(from), Timestamp.from(to));
     }
 
     /** Offer vs reserved (SCHEDULED/RUNNING tasks) vs measured (latest heartbeat). */
