@@ -60,14 +60,6 @@ public class TaskRepository {
         this.jdbc = jdbc;
     }
 
-    // ---- users ----
-
-    public Optional<UserRef> findUser(String username) {
-        return jdbc.query("SELECT id, department_id FROM users WHERE username = ?",
-                (rs, i) -> new UserRef(rs.getLong("id"), rs.getLong("department_id")), username)
-                .stream().findFirst();
-    }
-
     // ---- create / read ----
 
     public long insert(long userId, long departmentId, TaskSubmitRequest r) {

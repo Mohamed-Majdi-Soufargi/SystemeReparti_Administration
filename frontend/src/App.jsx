@@ -9,11 +9,6 @@ const DEFAULT_PARAMS = {
   CSV_STATS: '{}',
   FILE_COMPRESS: '{}',
 }
-const USERS = [
-  { name: 'alice', dept: 'A' },
-  { name: 'bob', dept: 'B' },
-  { name: 'carol', dept: 'C' },
-]
 
 // Calls fn every `ms` and keeps the latest result (the plan: polling every 2 s, no WebSocket yet).
 function usePolling(fn, ms, initial) {
@@ -124,7 +119,6 @@ function Workers({ workers }) {
 }
 
 function SubmitForm({ onSubmitted }) {
-  const [user, setUser] = useState('alice')
   const [type, setType] = useState('STRESS')
   const [form, setForm] = useState({ name: 'demo', cpu: 400, mem: 400, priority: 2, timeout: 120, retries: 1 })
   const [params, setParams] = useState(DEFAULT_PARAMS.STRESS)
@@ -157,7 +151,7 @@ function SubmitForm({ onSubmitted }) {
     try {
       const ids = []
       for (let i = 0; i < count; i++) {
-        const r = await api.submitTask(task, NEEDS_FILE.includes(type) ? file : null, user)
+        const r = await api.submitTask(task, NEEDS_FILE.includes(type) ? file : null)
         ids.push(`#${r.id} ${r.status}`)
       }
       setMsg('Submitted ' + ids.join(', '))
@@ -171,11 +165,6 @@ function SubmitForm({ onSubmitted }) {
     <section>
       <h2>Submit a task</h2>
       <form onSubmit={submit} className="form">
-        <label>User
-          <select value={user} onChange={(e) => setUser(e.target.value)}>
-            {USERS.map((u) => <option key={u.name} value={u.name}>{u.name} (dept {u.dept})</option>)}
-          </select>
-        </label>
         <label>Type
           <select value={type} onChange={(e) => { setType(e.target.value); setParams(DEFAULT_PARAMS[e.target.value]) }}>
             {TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -254,7 +243,7 @@ function Details({ task }) {
       {['SUBMITTED', 'PENDING', 'SCHEDULED', 'RUNNING', 'LOST'].includes(task.status) && (
         <p><button onClick={() => api.cancelTask(task.id)}>Cancel task</button></p>
       )}
-      {task.resultFileId && <p><a href={`/api/tasks/${task.id}/result`}>Download result</a></p>}
+      {task.resultFileId && <p><button onClick={() => api.downloadResult(task.id)}>Download result</button></p>}
       <ul className="events">
         {events.map((e) => (
           <li key={e.id} className={e.eventType === 'DECISION' ? 'decision' : ''}>
@@ -267,7 +256,39 @@ function Details({ task }) {
   )
 }
 
-export default function App() {
+function Login({ onLogin }) {
+  const [username, setUsername] = useState('alice')
+  const [password, setPassword] = useState('alice')
+  const [err, setErr] = useState('')
+
+  async function submit(e) {
+    e.preventDefault()
+    setErr('')
+    try {
+      onLogin(await api.login(username, password))
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+
+  return (
+    <main>
+      <header><h1>Distributed Resource Marketplace</h1></header>
+      <section>
+        <h2>Sign in</h2>
+        <form onSubmit={submit} className="form two">
+          <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus /></label>
+          <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <button type="submit">Sign in</button>
+        </form>
+        <p className="sub">Dev accounts: admin, alice, bob, carol — password = username.</p>
+        {err && <p className="error">{err}</p>}
+      </section>
+    </main>
+  )
+}
+
+function Dashboard({ profile, onLogout }) {
   const [workers, wErr] = usePolling(api.getWorkers, 2000, [])
   const [tasks] = usePolling(api.getTasks, 2000, [])
   const [overview] = usePolling(api.getOverview, 2000, null)
@@ -277,18 +298,24 @@ export default function App() {
   const deptNames = {}
   if (overview) overview.departments.forEach((d) => (deptNames[d.departmentId] = d.name))
   const selectedTask = tasks.find((t) => t.id === selected) || null
+  const isAdmin = profile.role === 'ADMIN'
 
   return (
     <main>
       <header>
         <h1>Distributed Resource Marketplace</h1>
-        {policy && (
-          <label className="policy">Scheduling policy
-            <select value={policy.active} onChange={(e) => api.setPolicy(e.target.value)}>
-              {policy.available.map((p) => <option key={p}>{p}</option>)}
-            </select>
-          </label>
-        )}
+        <div className="header-side">
+          {policy && (
+            <label className="policy">Scheduling policy
+              <select value={policy.active} disabled={!isAdmin} title={isAdmin ? '' : 'ADMIN only'}
+                      onChange={(e) => api.setPolicy(e.target.value)}>
+                {policy.available.map((p) => <option key={p}>{p}</option>)}
+              </select>
+            </label>
+          )}
+          <span className="sub">{profile.role} · dept {profile.departmentId}</span>
+          <button onClick={onLogout}>Sign out</button>
+        </div>
       </header>
       {wErr && <p className="error">Cannot reach the coordinator: {wErr}</p>}
       <Overview overview={overview} />
@@ -298,6 +325,21 @@ export default function App() {
       <Details task={selectedTask} />
     </main>
   )
+}
+
+export default function App() {
+  const [profile, setProfile] = useState(api.getProfile)
+
+  useEffect(() => {
+    const onLogout = () => setProfile(null)
+    window.addEventListener(api.LOGOUT_EVENT, onLogout)
+    return () => window.removeEventListener(api.LOGOUT_EVENT, onLogout)
+  }, [])
+
+  if (!api.getToken() || !profile) {
+    return <Login onLogin={(session) => setProfile({ role: session.role, departmentId: session.departmentId })} />
+  }
+  return <Dashboard profile={profile} onLogout={() => { api.logout(); setProfile(null) }} />
 }
 
 // The policy is read once and re-read after a change (it only changes when somebody changes it).

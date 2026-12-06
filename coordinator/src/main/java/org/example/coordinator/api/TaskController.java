@@ -12,6 +12,8 @@ import org.example.common.dto.TaskView;
 import org.example.common.model.TaskStatus;
 import org.example.common.model.TaskType;
 import org.example.coordinator.db.FileRow;
+import org.example.coordinator.security.AuthUser;
+import org.example.coordinator.security.JwtAuthFilter;
 import org.example.coordinator.service.FileStorage;
 import org.example.coordinator.service.TaskService;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,8 +35,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * TEMPORARY until JWT exists: the submitting user comes from the X-Dev-User header (default alice,
- * dept A). Worker endpoints already check the X-Worker-Token header.
+ * User endpoints read the caller from the JWT (JwtAuthFilter); the worker file endpoints check
+ * the X-Worker-Token header instead (contracts section 6).
  */
 @RestController
 @RequestMapping("/api")
@@ -55,7 +58,7 @@ public class TaskController {
     /** Contract form: multipart with a "task" JSON part and an optional "file" part. */
     @PostMapping(value = "/tasks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<TaskCreatedResponse> submitMultipart(
-            @RequestHeader(value = "X-Dev-User", defaultValue = "alice") String user,
+            @RequestAttribute(JwtAuthFilter.ATTR) AuthUser user,
             @RequestPart("task") TaskSubmitRequest task,
             @RequestPart(value = "file", required = false) MultipartFile file) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.submit(user, task, file));
@@ -64,7 +67,7 @@ public class TaskController {
     /** Convenience form for workloads without an input file (STRESS, PRIME_COMPUTE). */
     @PostMapping(value = "/tasks", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<TaskCreatedResponse> submitJson(
-            @RequestHeader(value = "X-Dev-User", defaultValue = "alice") String user,
+            @RequestAttribute(JwtAuthFilter.ATTR) AuthUser user,
             @RequestBody TaskSubmitRequest task) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.submit(user, task, null));
     }

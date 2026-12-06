@@ -17,7 +17,7 @@ public class WorkerController {
         this.workers = workers;
     }
 
-    /** TODO: JWT (any logged-in user) once auth exists. Open for now. */
+    /** Any logged-in user (JWT is enforced by JwtAuthFilter). */
     @GetMapping("/workers")
     public List<WorkerView> workers() {
         return workers.findAllViews();

@@ -14,9 +14,9 @@ import org.example.coordinator.api.ApiException;
 import org.example.coordinator.db.FileRow;
 import org.example.coordinator.db.TaskRepository;
 import org.example.coordinator.db.TaskRow;
-import org.example.coordinator.db.UserRef;
 import org.example.coordinator.leader.LeaderService;
 import org.example.coordinator.messaging.WorkerMessenger;
+import org.example.coordinator.security.AuthUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,17 +42,15 @@ public class TaskService {
 
     /** Validate, store, and queue (or reject) a new task. */
     @Transactional
-    public TaskCreatedResponse submit(String username, TaskSubmitRequest req, MultipartFile file) {
+    public TaskCreatedResponse submit(AuthUser user, TaskSubmitRequest req, MultipartFile file) {
         validate(req);
         boolean hasFile = file != null && !file.isEmpty();
         if (needsInput(req.type()) && !hasFile) {
             throw bad(req.type() + " needs an input file (multipart part \"file\")");
         }
-        UserRef user = tasks.findUser(username).orElseThrow(() ->
-                new ApiException(HttpStatus.UNAUTHORIZED, "UNKNOWN_USER", "Unknown user '" + username + "'"));
 
         long id = tasks.insert(user.id(), user.departmentId(), req);
-        tasks.addEvent(id, 0, leader.term(), "SUBMITTED", "Submitted by " + username);
+        tasks.addEvent(id, 0, leader.term(), "SUBMITTED", "Submitted by " + user.username());
 
         if (hasFile) {
             try {

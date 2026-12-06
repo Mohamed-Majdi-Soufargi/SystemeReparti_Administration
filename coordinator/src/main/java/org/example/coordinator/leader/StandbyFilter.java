@@ -5,14 +5,18 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * The standby answers every /api request with 503 and X-Coordinator-Role: STANDBY (contracts section 6),
  * except GET /api/leader. Clients (nginx, workers) then try the other coordinator.
+ * Ordered before JwtAuthFilter: a standby rejects before any token is checked.
  */
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class StandbyFilter extends OncePerRequestFilter {
 
     private final LeaderService leader;
