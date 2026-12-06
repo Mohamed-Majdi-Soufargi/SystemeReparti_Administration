@@ -17,7 +17,7 @@ public class OverviewRepository {
 
     public OverviewView overview() {
         List<DepartmentCapacity> departments = jdbc.query("""
-                SELECT d.id, d.name,
+                SELECT d.id, d.name, d.credit_balance,
                        COALESCE(SUM(w.offer_cpu_m)  FILTER (WHERE w.status = 'ONLINE'), 0) AS offer_cpu,
                        COALESCE(SUM(w.offer_mem_mb) FILTER (WHERE w.status = 'ONLINE'), 0) AS offer_mem,
                        COALESCE(SUM(r.cpu), 0) AS reserved_cpu,
@@ -29,13 +29,13 @@ public class OverviewRepository {
                     SELECT worker_id, SUM(req_cpu_m) AS cpu, SUM(req_mem_mb) AS mem
                     FROM tasks WHERE status IN ('SCHEDULED', 'RUNNING') GROUP BY worker_id
                 ) r ON r.worker_id = w.id
-                GROUP BY d.id, d.name
+                GROUP BY d.id, d.name, d.credit_balance
                 ORDER BY d.name
                 """, (rs, i) -> new DepartmentCapacity(
                 rs.getLong("id"), rs.getString("name"),
                 rs.getInt("offer_cpu"), rs.getInt("offer_mem"),
                 rs.getInt("reserved_cpu"), rs.getInt("reserved_mem"),
-                rs.getInt("online")));
+                rs.getInt("online"), rs.getInt("credit_balance")));
 
         return new OverviewView(
                 count("SELECT COUNT(*) FROM workers WHERE status = 'ONLINE'"),

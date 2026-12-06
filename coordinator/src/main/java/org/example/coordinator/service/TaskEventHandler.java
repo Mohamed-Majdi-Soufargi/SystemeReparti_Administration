@@ -24,10 +24,12 @@ public class TaskEventHandler {
 
     private final TaskRepository tasks;
     private final LeaderService leader;
+    private final BillingService billing;
 
-    public TaskEventHandler(TaskRepository tasks, LeaderService leader) {
+    public TaskEventHandler(TaskRepository tasks, LeaderService leader, BillingService billing) {
         this.tasks = tasks;
         this.leader = leader;
+        this.billing = billing;
     }
 
     @Transactional
@@ -66,6 +68,7 @@ public class TaskEventHandler {
         if (tasks.markFinished(env.taskId(), env.attempt(), env.workerId(), TaskStatus.COMPLETED, p.resultFileId())) {
             tasks.addEvent(env.taskId(), env.attempt(), leader.term(), "COMPLETED",
                     "Exit " + p.exitCode() + " in " + p.durationMs() + " ms: " + p.message());
+            billing.bill(env.taskId());
             log.info("Task {} COMPLETED on {}", env.taskId(), env.workerId());
         } else {
             ignored(env);
@@ -81,6 +84,8 @@ public class TaskEventHandler {
         if (tasks.markFinished(env.taskId(), env.attempt(), env.workerId(), TaskStatus.FAILED, null)) {
             tasks.addEvent(env.taskId(), env.attempt(), leader.term(), "FAILED",
                     p.reason() + " (exit " + p.exitCode() + "): " + p.message());
+            // The attempt consumed its reserved resources, so it is billed even though it failed.
+            billing.bill(env.taskId());
             log.warn("Task {} FAILED on {}: {}", env.taskId(), env.workerId(), p.reason());
             // A failure is NOT retried. Only LOST tasks are (week 3).
         } else {

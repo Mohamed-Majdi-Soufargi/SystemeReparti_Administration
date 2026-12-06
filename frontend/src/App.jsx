@@ -69,13 +69,14 @@ function Overview({ overview }) {
       </div>
       <table>
         <thead>
-          <tr><th>Dept</th><th>Online</th><th>CPU reserved / offered</th><th>Memory reserved / offered</th></tr>
+          <tr><th>Dept</th><th>Online</th><th>Credits</th><th>CPU reserved / offered</th><th>Memory reserved / offered</th></tr>
         </thead>
         <tbody>
           {overview.departments.map((d) => (
             <tr key={d.departmentId}>
               <td>{d.name}</td>
               <td>{d.workersOnline}</td>
+              <td>{d.creditBalance}</td>
               <td><Bar value={d.reservedCpuMillis} max={d.offerCpuMillis} /> {d.reservedCpuMillis} / {d.offerCpuMillis} m</td>
               <td><Bar value={d.reservedMemMb} max={d.offerMemMb} /> {d.reservedMemMb} / {d.offerMemMb} MB</td>
             </tr>

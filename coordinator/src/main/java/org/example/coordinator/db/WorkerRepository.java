@@ -95,6 +95,11 @@ public class WorkerRepository {
                 name, Timestamp.from(from), Timestamp.from(to));
     }
 
+    /** Contracts section 7: metrics is purged after the retention window. @return rows deleted. */
+    public int purgeMetricsOlderThan(int hours) {
+        return jdbc.update("DELETE FROM metrics WHERE collected_at < now() - ? * interval '1 hour'", hours);
+    }
+
     /** Offer vs reserved (SCHEDULED/RUNNING tasks) vs measured (latest heartbeat). */
     public List<WorkerView> findAllViews() {
         return jdbc.query("""

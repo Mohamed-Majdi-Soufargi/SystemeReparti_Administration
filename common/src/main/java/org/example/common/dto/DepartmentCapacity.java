@@ -7,4 +7,5 @@ public record DepartmentCapacity(
         int offerMemMb,
         int reservedCpuMillis,
         int reservedMemMb,
-        int workersOnline) {}
+        int workersOnline,
+        int creditBalance) {}
