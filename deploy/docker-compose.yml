@@ -1,6 +1,6 @@
-# Dev stack: Postgres, Artemis, coordinator, workers w0..w2.
+# Dev stack: Postgres, Artemis, two coordinators (leader + standby), workers w0..w2.
 # Run:   docker compose -f deploy/docker-compose.yml up -d --build
-# Check: curl.exe http://localhost:8080/api/workers   or open http://localhost:3000
+# Check: curl.exe http://localhost:8080/api/leader  and  http://localhost:8081/api/leader   or open http://localhost:3000
 #
 # Container limits = offered capacity + ~256 MB / 0.25 core for the agent JVM itself.
 # (The offer is what tasks may use; the agent process also lives inside the container.)
@@ -26,7 +26,39 @@ x-worker-env: &worker-env
   BROKER_USER: artemis
   BROKER_PASSWORD: artemis
   WORKER_TOKEN: shared-secret
-  COORDINATOR_URLS: http://coordinator1:8080
+  # both coordinators: the standby answers 503, the worker then tries the other one
+  COORDINATOR_URLS: http://coordinator1:8080,http://coordinator2:8080
+
+# Two coordinators on the same image. One holds the lease in PostgreSQL and leads; the other is a standby.
+# A coordinator that loses the lease exits, and restart: unless-stopped brings it back as a standby.
+# Both mount the same file volume: this works because both run on this Docker host. A standby on another
+# machine would need the task files in PostgreSQL (known limitation).
+x-coordinator: &coordinator
+  build:
+    context: ..
+    dockerfile: coordinator/Dockerfile
+  image: marketplace-coordinator
+  restart: unless-stopped
+  volumes:
+    - coordinator-files:/data/files
+  depends_on:
+    postgres:
+      condition: service_healthy
+    artemis:
+      condition: service_healthy
+  # worker-net too: workers download inputs / upload results through the coordinator REST API.
+  # They still cannot reach PostgreSQL, which is only on backend-net.
+  networks: [frontend-net, backend-net, worker-net]
+
+x-coordinator-env: &coordinator-env
+  DB_URL: jdbc:postgresql://pg1:5432/marketplace
+  DB_USER: marketplace
+  DB_PASSWORD: marketplace
+  BROKER_URL: tcp://artemis1:61616
+  BROKER_USER: artemis
+  BROKER_PASSWORD: artemis
+  WORKER_TOKEN: shared-secret
+  FILE_STORAGE_DIR: /data/files
 
 services:
   postgres:
@@ -68,31 +100,22 @@ services:
       retries: 10
 
   coordinator:
-    build:
-      context: ..
-      dockerfile: coordinator/Dockerfile
+    <<: *coordinator
     container_name: coordinator1
     environment:
-      DB_URL: jdbc:postgresql://pg1:5432/marketplace
-      DB_USER: marketplace
-      DB_PASSWORD: marketplace
-      BROKER_URL: tcp://artemis1:61616
-      BROKER_USER: artemis
-      BROKER_PASSWORD: artemis
-      WORKER_TOKEN: shared-secret
-      FILE_STORAGE_DIR: /data/files
-    volumes:
-      - coordinator-files:/data/files
-    depends_on:
-      postgres:
-        condition: service_healthy
-      artemis:
-        condition: service_healthy
+      <<: *coordinator-env
+      COORDINATOR_ID: c1
     ports:
       - "8080:8080"
-    # worker-net too: workers download inputs / upload results through the coordinator REST API.
-    # They still cannot reach PostgreSQL, which is only on backend-net.
-    networks: [frontend-net, backend-net, worker-net]
+
+  coordinator2:
+    <<: *coordinator
+    container_name: coordinator2
+    environment:
+      <<: *coordinator-env
+      COORDINATOR_ID: c2
+    ports:
+      - "8081:8080"
 
   frontend:
     build:
@@ -100,6 +123,7 @@ services:
     container_name: dashboard
     depends_on:
       - coordinator
+      - coordinator2
     ports:
       - "3000:80"
     networks: [frontend-net]

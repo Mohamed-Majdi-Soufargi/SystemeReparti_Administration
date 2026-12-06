@@ -15,8 +15,8 @@ import org.example.coordinator.db.FileRow;
 import org.example.coordinator.db.TaskRepository;
 import org.example.coordinator.db.TaskRow;
 import org.example.coordinator.db.UserRef;
+import org.example.coordinator.leader.LeaderService;
 import org.example.coordinator.messaging.WorkerMessenger;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,14 +30,14 @@ public class TaskService {
     private final TaskRepository tasks;
     private final FileStorage storage;
     private final WorkerMessenger messenger;
-    private final long term;
+    private final LeaderService leader;
 
     public TaskService(TaskRepository tasks, FileStorage storage, WorkerMessenger messenger,
-                       @Value("${marketplace.term:1}") long term) {
+                       LeaderService leader) {
         this.tasks = tasks;
         this.storage = storage;
         this.messenger = messenger;
-        this.term = term;
+        this.leader = leader;
     }
 
     /** Validate, store, and queue (or reject) a new task. */
@@ -52,7 +52,7 @@ public class TaskService {
                 new ApiException(HttpStatus.UNAUTHORIZED, "UNKNOWN_USER", "Unknown user '" + username + "'"));
 
         long id = tasks.insert(user.id(), user.departmentId(), req);
-        tasks.addEvent(id, 0, term, "SUBMITTED", "Submitted by " + username);
+        tasks.addEvent(id, 0, leader.term(), "SUBMITTED", "Submitted by " + username);
 
         if (hasFile) {
             try {
@@ -65,12 +65,12 @@ public class TaskService {
 
         if (!tasks.anyWorkerCouldFit(req.requiredCpuMillis(), req.requiredMemMb())) {
             tasks.markValidated(id, TaskStatus.REJECTED);
-            tasks.addEvent(id, 0, term, "REJECTED", "No registered offer can ever fit "
+            tasks.addEvent(id, 0, leader.term(), "REJECTED", "No registered offer can ever fit "
                     + req.requiredCpuMillis() + "m / " + req.requiredMemMb() + " MB");
             return new TaskCreatedResponse(id, TaskStatus.REJECTED);
         }
         tasks.markValidated(id, TaskStatus.PENDING);
-        tasks.addEvent(id, 0, term, "PENDING", "Queued");
+        tasks.addEvent(id, 0, leader.term(), "PENDING", "Queued");
         return new TaskCreatedResponse(id, TaskStatus.PENDING);
     }
 
@@ -124,7 +124,7 @@ public class TaskService {
         if (!tasks.cancel(id, t.status())) {
             throw new ApiException(HttpStatus.CONFLICT, "ILLEGAL_STATE", "Task " + id + " just changed state, try again");
         }
-        tasks.addEvent(id, t.attempt(), term, "CANCELLED", "Cancelled by user (was " + t.status() + ")");
+        tasks.addEvent(id, t.attempt(), leader.term(), "CANCELLED", "Cancelled by user (was " + t.status() + ")");
         boolean onWorker = t.status() == TaskStatus.SCHEDULED || t.status() == TaskStatus.RUNNING;
         if (onWorker && t.workerName() != null) {
             messenger.sendCancel(t.workerName(), id, t.attempt(), "USER_CANCELLED");

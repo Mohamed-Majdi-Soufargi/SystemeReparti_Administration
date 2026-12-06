@@ -9,9 +9,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jms.annotation.JmsListener;
 import org.springframework.stereotype.Component;
 
-/** Single consumer of coordinator.events. Dispatches by message type. */
+/**
+ * Single consumer of coordinator.events. Dispatches by message type.
+ * The container is created stopped (spring.jms.listener.auto-startup=false): EventConsumerGate starts it
+ * on the leader only.
+ */
 @Component
 public class CoordinatorEventListener {
+
+    /** Id of the listener container, used by EventConsumerGate. */
+    public static final String ID = "coordinatorEvents";
 
     private static final Logger log = LoggerFactory.getLogger(CoordinatorEventListener.class);
 
@@ -23,7 +30,7 @@ public class CoordinatorEventListener {
         this.taskEvents = taskEvents;
     }
 
-    @JmsListener(destination = Queues.COORDINATOR_EVENTS)
+    @JmsListener(id = ID, destination = Queues.COORDINATOR_EVENTS)
     public void onMessage(String body) {
         Envelope env;
         try {

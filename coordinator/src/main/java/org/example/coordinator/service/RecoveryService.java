@@ -8,6 +8,7 @@ import org.example.common.message.WorkerRegister;
 import org.example.common.model.TaskStatus;
 import org.example.coordinator.db.TaskRepository;
 import org.example.coordinator.db.TaskRow;
+import org.example.coordinator.leader.LeaderService;
 import org.example.coordinator.messaging.WorkerMessenger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *  - a worker (re)registers       -> reconcile what it reports with what the database believes
  * Only LOST tasks are retried: a FAILED task (non-zero exit, timeout, OOM) is never retried blindly.
  * Every transition is a compare-and-set on (status, attempt), so running this twice does nothing.
+ * Every pass starts with LeaderService.guard(): a coordinator that is not the leader changes nothing.
  */
 @Service
 public class RecoveryService {
@@ -33,18 +35,18 @@ public class RecoveryService {
     private final TaskRepository tasks;
     private final WorkerMessenger messenger;
     private final TransactionTemplate tx;
-    private final long term;
+    private final LeaderService leader;
     private final int startTimeoutSec;
     private final int ghostGraceSec;
 
     public RecoveryService(TaskRepository tasks, WorkerMessenger messenger, TransactionTemplate tx,
-                           @Value("${marketplace.term:1}") long term,
+                           LeaderService leader,
                            @Value("${assignment.start.timeout.sec:10}") int startTimeoutSec,
                            @Value("${reconcile.ghost.grace.sec:5}") int ghostGraceSec) {
         this.tasks = tasks;
         this.messenger = messenger;
         this.tx = tx;
-        this.term = term;
+        this.leader = leader;
         this.startTimeoutSec = startTimeoutSec;
         this.ghostGraceSec = ghostGraceSec;
     }
@@ -55,6 +57,9 @@ public class RecoveryService {
      */
     @Transactional
     public void sweepOfflineWorkers() {
+        if (!leader.guard()) {
+            return;
+        }
         for (TaskRow t : tasks.activeOnOfflineWorkers()) {
             loseTask(t, "worker " + t.workerName() + " is OFFLINE (heartbeat timeout)");
         }
@@ -64,10 +69,13 @@ public class RecoveryService {
     public void timeoutAssignments() {
         for (TaskRow t : tasks.startTimedOut(startTimeoutSec)) {
             Boolean reverted = tx.execute(status -> {
+                if (!leader.guard()) {
+                    return false;
+                }
                 if (!tasks.unschedule(t.id(), t.attempt())) {
                     return false;
                 }
-                tasks.addEvent(t.id(), t.attempt(), term, "PENDING", "No TASK_STARTED from " + t.workerName()
+                tasks.addEvent(t.id(), t.attempt(), leader.term(), "PENDING", "No TASK_STARTED from " + t.workerName()
                         + " within " + startTimeoutSec + " s, back to the queue");
                 return true;
             });
@@ -84,6 +92,10 @@ public class RecoveryService {
     /** A worker registered (start, reconnect or the periodic refresh). */
     @Transactional
     public void reconcile(WorkerRegister r) {
+        if (!leader.guard()) {
+            log.debug("Not the leader: reconciliation of {} skipped", r.name());
+            return;
+        }
         List<RunningAttempt> reported = r.runningAttempts() == null ? List.of() : r.runningAttempts();
         Set<String> keys = new HashSet<>();
 
@@ -114,6 +126,7 @@ public class RecoveryService {
         if (!tasks.markLost(t.id(), t.attempt())) {
             return; // already handled
         }
+        long term = leader.term();
         tasks.addEvent(t.id(), t.attempt(), term, "LOST", reason);
 
         int losses = tasks.countEvents(t.id(), "LOST");

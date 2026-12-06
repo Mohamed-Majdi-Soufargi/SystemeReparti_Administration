@@ -12,6 +12,7 @@ import org.example.common.message.TaskAssignment;
 import org.example.coordinator.db.TaskRepository;
 import org.example.coordinator.db.TaskRow;
 import org.example.coordinator.db.WorkerCapacity;
+import org.example.coordinator.leader.LeaderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,13 +23,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Single-threaded scheduler (Spring's default scheduling pool has one thread, shared with the
- * failure detector). Eligibility uses the reservation ledger (SCHEDULED/RUNNING tasks), never
- * live measurements.
+ * failure detector). It only acts while this coordinator is the leader. Eligibility uses the
+ * reservation ledger (SCHEDULED/RUNNING tasks), never live measurements.
  *
  * Order: priority plus age (aging). Locality: the active policy runs on the submitter's department
  * first, and only if no worker there is eligible on all the other departments.
  * Anti-starvation: a task that waited longer than scheduler.starvation.sec and only lacks free
  * capacity (it fits some online offer) stops lower-ranked tasks from being placed until it fits.
+ *
+ * Failover: the reservation transaction re-checks the lease (LeaderService.guard) so a deposed leader
+ * can never book capacity, and every message and event carries the leader term.
  */
 @Service
 public class SchedulerService {
@@ -39,29 +43,33 @@ public class SchedulerService {
     private final PolicyService policies;
     private final JmsTemplate jms;
     private final TransactionTemplate tx;
-    private final long term;
+    private final LeaderService leader;
     private final double agingSec;
     private final long starvationSec;
 
     public SchedulerService(TaskRepository tasks, PolicyService policies, JmsTemplate jms, TransactionTemplate tx,
-                            @Value("${marketplace.term:1}") long term,
+                            LeaderService leader,
                             @Value("${scheduler.aging.sec:60}") double agingSec,
                             @Value("${scheduler.starvation.sec:120}") long starvationSec) {
         this.tasks = tasks;
         this.policies = policies;
         this.jms = jms;
         this.tx = tx;
-        this.term = term;
+        this.leader = leader;
         this.agingSec = agingSec;
         this.starvationSec = starvationSec;
     }
 
     @Scheduled(fixedDelay = 500)
     public void tick() {
+        if (!leader.isLeader()) {
+            return; // standby: the leader schedules
+        }
         List<TaskRow> pending = tasks.pending(50, agingSec);
         if (pending.isEmpty()) {
             return;
         }
+        long term = leader.term();
         PlacementPolicy policy = policies.active();
         List<WorkerCapacity> caps = new ArrayList<>(tasks.onlineCapacities());
 
@@ -96,12 +104,16 @@ public class SchedulerService {
                     + (overflow ? " (overflow: own department has no eligible worker)" : " (own department)")
                     + (pick.get().detail().isBlank() ? "" : ": " + pick.get().detail())
                     + (rejected.isEmpty() ? "" : "; rejected: " + String.join("; ", rejected));
-            Integer attempt = reserve(t, w, decision);
+            Integer attempt = reserve(t, w, decision, term);
             if (attempt == null) {
+                if (!leader.isLeader()) {
+                    log.warn("Leadership lost while scheduling, stopping this round");
+                    return;
+                }
                 continue; // someone else changed the task, skip it
             }
             caps.set(caps.indexOf(w), w.reserve(t.reqCpuM(), t.reqMemMb()));
-            sendAssignment(t, w, attempt);
+            sendAssignment(t, w, attempt, term);
         }
     }
 
@@ -113,9 +125,12 @@ public class SchedulerService {
         return caps.stream().anyMatch(w -> w.offerCpuM() >= t.reqCpuM() && w.offerMemMb() >= t.reqMemMb());
     }
 
-    /** Reservation + attempt increment + decision log, in one DB transaction. */
-    private Integer reserve(TaskRow t, WorkerCapacity w, String decision) {
+    /** Lease check + reservation + attempt increment + decision log, in one DB transaction. */
+    private Integer reserve(TaskRow t, WorkerCapacity w, String decision, long term) {
         return tx.execute(status -> {
+            if (!leader.guard()) {
+                return null; // not (or no longer) the leader: book nothing
+            }
             if (!tasks.schedule(t.id(), w.id())) {
                 return null;
             }
@@ -128,13 +143,13 @@ public class SchedulerService {
     }
 
     /** After commit. If the broker refuses, give the task back so it is placed again. */
-    private void sendAssignment(TaskRow t, WorkerCapacity w, int attempt) {
+    private void sendAssignment(TaskRow t, WorkerCapacity w, int attempt, long term) {
         var payload = new TaskAssignment(t.name(), t.type(), t.reqCpuM(), t.reqMemMb(),
                 t.timeoutSec(), t.inputFile(), t.parameters());
         Envelope env = Envelope.of(MessageType.TASK_ASSIGNMENT, w.name(), t.id(), attempt, term, payload);
         try {
             jms.convertAndSend(Queues.workerTasks(w.name()), env.toJson());
-            log.info("Task {} attempt {} assigned to {}", t.id(), attempt, w.name());
+            log.info("Task {} attempt {} assigned to {} (term {})", t.id(), attempt, w.name(), term);
         } catch (RuntimeException e) {
             log.error("Could not send assignment for task {} to {}: {}", t.id(), w.name(), e.getMessage());
             if (tasks.unschedule(t.id(), attempt)) {
