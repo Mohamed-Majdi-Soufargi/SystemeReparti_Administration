@@ -32,8 +32,13 @@ import org.example.common.message.WorkerHeartbeat;
 import org.example.common.message.WorkerRegister;
 
 /**
- * Registers, heartbeats every N s, receives assignments and runs them (STRESS only for now).
- * Not yet: other workloads, task cancel, local outbox for events sent while the broker is down.
+ * Registers, heartbeats every N s, receives assignments and runs them.
+ *
+ * Broker failures: the agent does not trust the client library to heal a broken connection. When a send fails or the
+ * connection reports an error, it builds a NEW connection from the full broker list in BROKER_URL (a dead broker is
+ * skipped, a live backup is found), recreates the sessions and the consumer, and registers again. Task events that
+ * matter (STARTED, COMPLETED, FAILED) are retried for about a minute across such reconnects. Still missing: a local
+ * outbox on disk for events that cannot be sent at all.
  */
 public final class WorkerAgent {
 
@@ -49,18 +54,29 @@ public final class WorkerAgent {
     private final Map<String, RunningAttempt> runningAttempts = new ConcurrentHashMap<>();
     private final AtomicInteger runningTasks = new AtomicInteger(0);
 
-    private final Object sendLock = new Object();
+    private final Object sendLock = new Object();   // guards the producer session (JMS sessions are not thread-safe)
+    private final Object connLock = new Object();   // one reconnect at a time
     private volatile boolean needRegister = true;
+    private volatile boolean needReconnect = true;
     private volatile Instant lastRegisterAt = Instant.EPOCH;
     /** Re-register this often. Idempotent, and it lets the coordinator reconcile after any silent gap. */
     private static final long REGISTER_REFRESH_SEC = 10;
+    /** Events that must not be lost are retried this many times (about a second apart, plus reconnect time). */
+    private static final int CRITICAL_EVENT_TRIES = 40;
+    private static final int PROGRESS_EVENT_TRIES = 2;
 
+    private final AtomicLong connectionEpoch = new AtomicLong();
     private Connection connection;
     private Session producerSession;
     private MessageProducer producer;
-    private Session consumerSession;
     private ScheduledExecutorService scheduler;
     private final ExecutorService executor;
+    /** Reconnects triggered by the broker client, and closing dead connections (close() can block). */
+    private final ExecutorService housekeeping = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "broker-housekeeping");
+        t.setDaemon(true);
+        return t;
+    });
 
     public WorkerAgent(WorkerConfig cfg) {
         this.cfg = cfg;
@@ -69,28 +85,13 @@ public final class WorkerAgent {
         this.executor = Executors.newFixedThreadPool(Math.max(1, cfg.maxTasks()), r -> new Thread(r, "task-runner"));
     }
 
-    public void start() throws JMSException {
+    public void start() {
         log.info("Worker " + cfg.name() + " (dept " + cfg.department() + ") offer "
                 + cfg.offerCpuMillis() + "m / " + cfg.offerMemMb() + " MB / " + cfg.maxTasks() + " slots");
         log.info("Metrics source: " + metrics.source());
 
-        var factory = new ActiveMQConnectionFactory(cfg.brokerUrl(), cfg.brokerUser(), cfg.brokerPassword());
-        connection = factory.createConnection();
-        connection.setExceptionListener(e -> {
-            log.warning("Broker connection problem: " + e.getMessage() + " (will re-register)");
-            needRegister = true;
-        });
-
-        // One session per thread: JMS sessions are not thread-safe.
-        producerSession = connection.createSession(false, Session.AUTO_ACKNOWLEDGE);
-        producer = producerSession.createProducer(producerSession.createQueue(Queues.COORDINATOR_EVENTS));
-
-        consumerSession = connection.createSession(false, Session.CLIENT_ACKNOWLEDGE);
-        MessageConsumer consumer =
-                consumerSession.createConsumer(consumerSession.createQueue(Queues.workerTasks(cfg.name())));
-        consumer.setMessageListener(this::onTaskMessage);
-
-        connection.start();
+        // A broker that is down at startup is not fatal: the heartbeat loop keeps trying.
+        reconnectIfNeeded();
 
         scheduler = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "heartbeat"));
         scheduler.scheduleAtFixedRate(this::tick, 0, cfg.heartbeatSec(), TimeUnit.SECONDS);
@@ -102,12 +103,86 @@ public final class WorkerAgent {
                 scheduler.shutdownNow();
             }
             executor.shutdownNow();
-            if (connection != null) {
-                connection.close();
+            housekeeping.shutdownNow();
+            Connection c = connection;
+            if (c != null) {
+                c.close();
             }
         } catch (Exception e) {
             log.log(Level.FINE, "Error while closing", e);
         }
+    }
+
+    // ---- connection management ----
+
+    /** Builds a fresh connection from the whole broker list and swaps it in. Throws if no broker accepts us. */
+    private void connect() throws JMSException {
+        var factory = new ActiveMQConnectionFactory(cfg.brokerUrl(), cfg.brokerUser(), cfg.brokerPassword());
+        Connection c = factory.createConnection();
+        final long epoch = connectionEpoch.incrementAndGet();
+        try {
+            c.setExceptionListener(e -> onConnectionProblem(epoch, e));
+
+            // One session per thread: JMS sessions are not thread-safe.
+            Session ps = c.createSession(false, Session.AUTO_ACKNOWLEDGE);
+            MessageProducer p = ps.createProducer(ps.createQueue(Queues.COORDINATOR_EVENTS));
+
+            Session cs = c.createSession(false, Session.CLIENT_ACKNOWLEDGE);
+            MessageConsumer consumer = cs.createConsumer(cs.createQueue(Queues.workerTasks(cfg.name())));
+            consumer.setMessageListener(m -> onTaskMessage(cs, m));
+
+            c.start();
+
+            Connection old;
+            synchronized (sendLock) {
+                old = connection;
+                connection = c;
+                producerSession = ps;
+                producer = p;
+            }
+            needRegister = true; // the new broker may have lost our state: register again
+            if (old != null) {
+                closeAsync(old);
+            }
+        } catch (JMSException | RuntimeException e) {
+            closeAsync(c);
+            throw e;
+        }
+    }
+
+    private void reconnectIfNeeded() {
+        synchronized (connLock) {
+            if (!needReconnect) {
+                return;
+            }
+            try {
+                connect();
+                needReconnect = false;
+                log.info("Connected to the broker");
+            } catch (Exception e) {
+                log.warning("Cannot connect to the broker: " + e.getMessage() + " (will retry)");
+            }
+        }
+    }
+
+    private void onConnectionProblem(long epoch, JMSException e) {
+        if (epoch != connectionEpoch.get()) {
+            return; // a connection we already replaced is dying: expected
+        }
+        log.warning("Broker connection problem: " + e.getMessage() + " (reconnecting)");
+        needReconnect = true;
+        needRegister = true;
+        housekeeping.execute(this::reconnectIfNeeded); // never block the broker client's own thread
+    }
+
+    private void closeAsync(Connection c) {
+        housekeeping.execute(() -> {
+            try {
+                c.close();
+            } catch (Exception ignored) {
+                // it was broken anyway
+            }
+        });
     }
 
     // ---- outgoing ----
@@ -115,6 +190,12 @@ public final class WorkerAgent {
     /** Runs every heartbeat period. Never throws: a dead task would silently stop the heartbeats. */
     private void tick() {
         try {
+            if (needReconnect) {
+                reconnectIfNeeded();
+                if (needReconnect) {
+                    return;
+                }
+            }
             boolean refresh = Duration.between(lastRegisterAt, Instant.now()).toSeconds() >= REGISTER_REFRESH_SEC;
             if (needRegister || refresh) {
                 sendRegister(!needRegister);
@@ -123,8 +204,9 @@ public final class WorkerAgent {
             }
             sendHeartbeat();
         } catch (Exception e) {
-            log.warning("Tick failed: " + e.getMessage() + " (will re-register on next success)");
+            log.warning("Tick failed: " + e.getMessage() + " (reconnecting and registering again)");
             needRegister = true;
+            needReconnect = true;
         }
     }
 
@@ -149,15 +231,22 @@ public final class WorkerAgent {
                 false, Queues.HEARTBEAT_TTL_MS);
     }
 
-    /** Task events (STARTED, PROGRESS, COMPLETED, FAILED): persistent, 3 tries, same messageId each time. */
+    /**
+     * Task events: persistent, same messageId on every try. STARTED/COMPLETED/FAILED are retried for about a minute,
+     * reconnecting to the broker in between; PROGRESS is cosmetic and only tried twice.
+     */
     private void sendEvent(MessageType type, long taskId, int attempt, Object payload) {
         Envelope env = Envelope.of(type, cfg.name(), taskId, attempt, 0, payload);
-        for (int i = 1; i <= 3; i++) {
+        int tries = type == MessageType.TASK_PROGRESS ? PROGRESS_EVENT_TRIES : CRITICAL_EVENT_TRIES;
+        for (int i = 1; i <= tries; i++) {
             try {
                 send(env, true, 0);
                 return;
-            } catch (JMSException e) {
-                log.warning("Sending " + type + " for task " + taskId + " failed (try " + i + "/3): " + e.getMessage());
+            } catch (JMSException | RuntimeException e) {
+                log.warning("Sending " + type + " for task " + taskId + " failed (try " + i + "/" + tries + "): " + e.getMessage());
+                needReconnect = true;
+                needRegister = true;
+                reconnectIfNeeded();
                 try {
                     Thread.sleep(1000);
                 } catch (InterruptedException ie) {
@@ -171,6 +260,9 @@ public final class WorkerAgent {
 
     private void send(Envelope env, boolean persistent, long ttlMs) throws JMSException {
         synchronized (sendLock) {
+            if (producer == null) {
+                throw new JMSException("not connected to the broker");
+            }
             TextMessage m = producerSession.createTextMessage(env.toJson());
             producer.send(m,
                     persistent ? DeliveryMode.PERSISTENT : DeliveryMode.NON_PERSISTENT,
@@ -181,7 +273,7 @@ public final class WorkerAgent {
 
     // ---- incoming (runs on the consumer session's thread) ----
 
-    private void onTaskMessage(Message message) {
+    private void onTaskMessage(Session session, Message message) {
         try {
             Envelope env = Envelope.fromJson(((TextMessage) message).getText());
 
@@ -206,7 +298,7 @@ public final class WorkerAgent {
         } catch (Exception e) {
             log.log(Level.SEVERE, "Failed to handle task message, asking for redelivery", e);
             try {
-                consumerSession.recover();
+                session.recover();
             } catch (JMSException ex) {
                 log.log(Level.SEVERE, "recover() failed", ex);
             }
