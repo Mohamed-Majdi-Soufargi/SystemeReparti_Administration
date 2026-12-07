@@ -1,14 +1,19 @@
-# Dev stack: PostgreSQL pair (pg1 + pg2), Artemis live/backup pair (artemis1 + artemis2),
-# two coordinators (leader + standby), workers w0..w2, dashboard.
-# Run:   docker compose -f deploy/docker-compose.yml up -d --build
-# Check: curl.exe http://localhost:8080/api/leader  and  http://localhost:8081/api/leader   or open http://localhost:3000
+# Dev stack: PostgreSQL pair (pg1 + pg2), Artemis live/backup pair
+# (artemis1 + artemis2), two coordinators (leader + standby),
+# workers w0..w2, dashboard.
 #
-# Container limits = offered capacity + ~256 MB / 0.25 core for the agent JVM itself.
+# Run:   docker compose -f deploy/docker-compose.yml up -d --build
+# Check: curl.exe http://localhost:8080/api/leader
+#        curl.exe http://localhost:8081/api/leader
+#        or open http://localhost:3000
+#
+# Container limits = offered capacity + ~256 MB / 0.25 core for the agent JVM.
 # (The offer is what tasks may use; the agent process also lives inside the container.)
 
 name: marketplace
 
-x-broker-url: &broker-url "(tcp://artemis1:61616,tcp://artemis2:61616)?ha=true&reconnectAttempts=2&retryInterval=500&callTimeout=5000&confirmationWindowSize=1048576"
+# Fixed-IP Artemis broker addresses (both on worker-net).
+x-broker-url: &broker-url "(tcp://172.30.0.11:61616,tcp://172.30.0.12:61616)?ha=true&reconnectAttempts=-1&retryInterval=1000&confirmationWindowSize=1048576&connectionTTL=8000&clientFailureCheckPeriod=2000"
 
 x-worker: &worker
   build:
@@ -32,10 +37,11 @@ x-worker-env: &worker-env
   # Both coordinators: the standby answers 503, the worker then tries the other one.
   COORDINATOR_URLS: http://coordinator1:8080,http://coordinator2:8080
 
-# Two coordinators on the same image. One holds the lease in PostgreSQL and leads; the other is a standby.
-# A coordinator that loses the lease exits, and restart: unless-stopped brings it back as a standby.
-# Both mount the same file volume: this works because both run on this Docker host. A standby on another
-# machine would need the task files in PostgreSQL (known limitation).
+# Two coordinators on the same image. One holds the lease in PostgreSQL and leads;
+# the other is a standby. A coordinator that loses the lease exits, and
+# restart: unless-stopped brings it back as a standby.
+# Both mount the same file volume: this works because both run on this Docker host.
+# A standby on another machine would need the task files in PostgreSQL (known limitation).
 x-coordinator: &coordinator
   build:
     context: ..
@@ -65,8 +71,9 @@ x-coordinator-env: &coordinator-env
   FILE_STORAGE_DIR: /data/files
 
 services:
-  # PostgreSQL HA pair: pg1 (primary at first) and pg2 (streaming replica). Same image and same entrypoint; the data
-  # directory decides the role (deploy/pg/ha-entrypoint.sh). Failover: scripts/pg-failover.ps1.
+  # PostgreSQL HA pair: pg1 (primary at first) and pg2 (streaming replica).
+  # The data directory decides the role (deploy/pg/ha-entrypoint.sh).
+  # Failover: scripts/pg-failover.ps1.
   # (the sed strips Windows line endings from the mounted script)
   postgres:
     image: postgres:16
@@ -124,7 +131,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: creates the replication role on whichever node is the primary. Idempotent, runs at every "up".
+  # One-shot: creates the replication role on whichever node is the primary.
+  # Idempotent, runs at every "up".
   pg-setup:
     image: postgres:16
     container_name: pg-setup
@@ -141,11 +149,13 @@ services:
       postgres:
         condition: service_healthy
 
-  # Artemis live/backup pair with replication (journal copied from the live broker to the backup).
-  # No restart policy on purpose: a broker killed in a failover test must stay down until you start it.
-  # The backup accepts no client connection until the live broker fails, so it has no healthcheck.
-  # artemis create options: --replicated (HA by replication), --slave (this one is the backup),
-  # --staticCluster (the peer), --host (this broker's name in the cluster).
+  # Artemis live/backup pair with replication (journal copied from live to backup).
+  # No restart policy on purpose: a broker killed in a failover test must stay down
+  # until you start it.
+  # The backup accepts no client connection until the live broker fails, so it has
+  # no healthcheck.
+  # artemis create options: --replicated (HA by replication), --slave (this one is
+  # the backup), --staticCluster (the peer), --host (this broker's address in the cluster).
   artemis:
     image: apache/activemq-artemis:2.37.0
     container_name: artemis1
@@ -154,16 +164,18 @@ services:
       ARTEMIS_PASSWORD: artemis
       ANONYMOUS_LOGIN: "false"
       EXTRA_ARGS: >-
-        --http-host 0.0.0.0 --relax-jolokia
-        --clustered --replicated --host artemis1
-        --staticCluster tcp://artemis2:61616
+        --http-host 0.0.0.0 --relax-jolokia --no-autotune
+        --clustered --replicated --host 172.30.0.11
+        --staticCluster tcp://172.30.0.12:61616
         --cluster-user cluster --cluster-password cluster-secret
     ports:
       - "61616:61616"
       - "8161:8161"
     volumes:
       - artemisdata:/var/lib/artemis-instance
-    networks: [worker-net]
+    networks:
+      worker-net:
+        ipv4_address: 172.30.0.11
     healthcheck:
       test: ["CMD-SHELL", "/var/lib/artemis-instance/bin/artemis check node --user artemis --password artemis || exit 1"]
       interval: 10s
@@ -179,15 +191,17 @@ services:
       ANONYMOUS_LOGIN: "false"
       EXTRA_ARGS: >-
         --http-host 0.0.0.0 --relax-jolokia
-        --clustered --replicated --slave --host artemis2
-        --staticCluster tcp://artemis1:61616
+        --clustered --replicated --slave --host 172.30.0.12
+        --staticCluster tcp://172.30.0.11:61616
         --cluster-user cluster --cluster-password cluster-secret
     ports:
       - "61617:61616"
       - "8162:8161"
     volumes:
       - artemisdata2:/var/lib/artemis-instance
-    networks: [backend-net, worker-net]
+    networks:
+      worker-net:
+        ipv4_address: 172.30.0.12
 
   coordinator:
     <<: *coordinator
@@ -271,3 +285,7 @@ networks:
   frontend-net:
   backend-net:
   worker-net:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          ip_range: 172.30.0.128/25

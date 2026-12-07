@@ -30,8 +30,11 @@ Write-Host "Stopping $Node..."
 docker compose -f $compose stop $service | Out-Null
 Write-Host "Wiping volume $volume..."
 docker run --rm -v "${volume}:/d" alpine sh -c "rm -rf /d/* /d/.[!.]* /d/..?*" | Out-Null
-Write-Host "Starting ${Node}: it will clone ${other}..."
+Write-Host "Starting $Node: it will clone $other..."
 docker compose -f $compose up -d $service | Out-Null
+docker update --restart=unless-stopped $Node | Out-Null
+# pg-failover.ps1 sets restart=no on the node it fences, and "compose up" does not undo that: restore the policy
+docker update --restart=unless-stopped $Node | Out-Null
 
 $t0 = Get-Date
 while (((Get-Date) - $t0).TotalSeconds -lt 90) {
