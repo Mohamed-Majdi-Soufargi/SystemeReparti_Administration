@@ -1,0 +1,6 @@
+PostgreSQL roles:
+  pg1: standby
+  pg2: down
+  fence: stopping pg2 (it does not answer, it must not come back as a second primary)
+  promoted pg1: t (0.3 s)
+Failover done. Rebuild the old primary: scripts\pg-rebuild-replica.ps1 -Node <its name>

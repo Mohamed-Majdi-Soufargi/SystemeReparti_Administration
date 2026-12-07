@@ -1,0 +1,21 @@
+Primary: pg1, standby: pg2, coordinator API: http://localhost:8081
+Submitted task 53. Waiting 10 s, then: docker kill pg1
+PostgreSQL roles:
+  pg1: down
+  pg2: standby
+  fence: pg1 is already stopped
+  promoted pg2: t (0.3 s)
+Failover done. Rebuild the old primary: scripts\pg-rebuild-replica.ps1 -Node <its name>
+Standby promoted after 1.7 s; the API on http://localhost:8081 answers again 3.4 s after the kill
+Waiting 90 s for the task to finish...
+Task 53: COMPLETED on w0, attempt 1; terms in its events: 22
+RESULT: PASS - the database primary died, the standby took over, the task was not lost
+Rebuilding pg1 as a replica of pg2...
+Stopping pg1...
+ Container pg1 Stopping 
+ Container pg1 Stopped 
+Wiping volume marketplace_pgdata...
+Starting pg1: it will clone pg2...
+ Container pg1 Starting 
+ Container pg1 Started 
+pg1 is a standby of pg2 again (3 s)

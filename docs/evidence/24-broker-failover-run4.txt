@@ -1,0 +1,16 @@
+Live broker: artemis1, backup: artemis2, coordinator API: http://localhost:8080
+Submitted task 15. Waiting until it runs (max 60 s)...
+Task 15 is running. Now: docker kill artemis1
+Messaging works again: probe task 16 is RUNNING, 9.8 s after the crash of artemis1
+Waiting 90 s for the long task to finish...
+Task 15: COMPLETED on w0, attempt 1, LOST events: 0
+RESULT: PASS - the live broker crashed, the backup took over, the task was not lost
+The crashed broker stays down. Restore redundancy: docker start artemis1
+
+--- notes (run 4) ---
+worker w0 connection failure:
+2026-12-07 10:12:33 WARNING Broker connection problem: ActiveMQNotConnectedException[errorType=NOT_CONNECTED message=AMQ219006: Channel disconnected] (reconnecting)
+2026-12-07 10:16:00 WARNING Broker connection problem: ActiveMQNotConnectedException[errorType=NOT_CONNECTED message=AMQ219006: Channel disconnected] (reconnecting)
+artemis2 vote/active:
+2026-12-07 10:15:50,824 INFO  [org.apache.activemq.artemis.core.server] AMQ221066: Initiating quorum vote: PrimaryFailoverQuorumVote
+2026-12-07 10:15:51,217 INFO  [org.apache.activemq.artemis.core.server] AMQ221007: Server is now active

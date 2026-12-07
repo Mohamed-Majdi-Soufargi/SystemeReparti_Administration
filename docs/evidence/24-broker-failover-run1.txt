@@ -1,0 +1,14 @@
+Live broker: artemis1, backup: artemis2, coordinator API: http://localhost:8080
+Submitted task 9. Waiting until it runs (max 60 s)...
+Task 9 is running. Now: docker kill artemis1
+Messaging works again: probe task 10 is RUNNING, 18.3 s after the crash of artemis1
+Waiting 90 s for the long task to finish...
+Task 9: COMPLETED on w0, attempt 1, LOST events: 0
+RESULT: PASS - the live broker crashed, the backup took over, the task was not lost
+The crashed broker stays down. Restore redundancy: docker start artemis1
+
+--- notes (run 1) ---
+worker w0 connection failure:
+artemis2 vote/active:
+2026-12-07 10:05:04,976 INFO  [org.apache.activemq.artemis.core.server] AMQ221066: Initiating quorum vote: PrimaryFailoverQuorumVote
+2026-12-07 10:05:05,601 INFO  [org.apache.activemq.artemis.core.server] AMQ221007: Server is now active

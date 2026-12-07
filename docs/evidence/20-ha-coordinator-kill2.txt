@@ -1,0 +1,9 @@
+Leader before: coordinator2, term 18
+Submitted task 19. Waiting 10 s, then: docker kill coordinator2
+Takeover: coordinator1 is LEADER, term 19, 6.1 s after the kill
+Waiting 90 s for the task to finish...
+Task 19: COMPLETED on w0, attempt 1; terms in its events: 18, 19
+RESULT: PASS - the leader died, the standby took over, the task was not lost
+Restarting coordinator2: it should come back as STANDBY...
+coordinator1: LEADER (term 19)
+coordinator2: STANDBY (term 19)

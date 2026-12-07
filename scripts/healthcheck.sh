@@ -18,6 +18,7 @@ COORDINATOR_URLS="${COORDINATOR_URLS:-http://localhost:8080}"
 TASK_DIR="${TASK_DIR:-/var/lib/marketplace/tasks}"
 DISK_LIMIT_PCT="${DISK_LIMIT_PCT:-90}"
 HEARTBEAT_MAX_AGE_SEC="${HEARTBEAT_MAX_AGE_SEC:-30}"
+WORKER_TOKEN="${WORKER_TOKEN:-}"
 
 status=0
 ok() { echo "OK   $1: $2"; }
@@ -82,7 +83,7 @@ fi
 
 # 5. the coordinator sees fresh heartbeats from this worker (needs curl and python3; skipped otherwise)
 if [[ $api_ok -eq 1 ]] && command -v curl >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
-    if verdict="$(curl -fs --max-time 4 "$api_url/api/workers" | python3 -c '
+    if verdict="$(curl -fs --max-time 4 -H "X-Worker-Token: $WORKER_TOKEN" "$api_url/api/workers" | python3 -c '
 import sys, json, datetime
 name, max_age = sys.argv[1], int(sys.argv[2])
 try:

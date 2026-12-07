@@ -2,10 +2,11 @@
 .SYNOPSIS
   Coordinator failover under load: kill the leader while a task runs, measure the takeover, check the task.
 .EXAMPLE
+  $env:MKT_USER = "admin"; $env:MKT_PASS = "admin"
   powershell -ExecutionPolicy Bypass -File deploy\examples\test-leader-failover.ps1            # crash: docker kill
   powershell -ExecutionPolicy Bypass -File deploy\examples\test-leader-failover.ps1 -Mode stop # clean stop: lease released
 .NOTES
-  Run from the repo root with the stack up. PASS = the task finished on attempt 1 without a LOST event.
+  Run from the repo root with the stack up and MKT_USER / MKT_PASS set. PASS = the task finished on attempt 1 without a LOST event.
 #>
 param(
     [ValidateSet("kill", "stop")][string]$Mode = "kill",
@@ -14,6 +15,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $root "scripts\api-helpers.ps1")
 $nodes = @(
     @{ Name = "coordinator1"; Url = "http://localhost:8080" },
     @{ Name = "coordinator2"; Url = "http://localhost:8081" }
@@ -30,11 +32,12 @@ foreach ($n in $nodes) {
     if ($s -and $s.role -eq "LEADER") { $old = $n; $before = $s }
 }
 if (-not $old) { throw "No leader found. Is the stack up? (docker compose -f deploy/docker-compose.yml up -d)" }
+if (-not (Get-MktLeader)) { throw "Login on the leader failed: set MKT_USER / MKT_PASS (see UserSeeder.java)." }
 $other = $nodes | Where-Object { $_.Name -ne $old.Name } | Select-Object -First 1
 Write-Host "Leader before: $($old.Name), term $($before.term)"
 
 $body = Join-Path $root "deploy\examples\stress-long.json"
-$id = (curl.exe -s -X POST -H "Content-Type: application/json" -d "@$body" "$($old.Url)/api/tasks" | ConvertFrom-Json).id
+$id = Submit-MktTask $old.Url $body
 Write-Host "Submitted task $id. Waiting 10 s, then: docker $Mode $($old.Name)"
 Start-Sleep -Seconds 10
 
@@ -55,8 +58,8 @@ if ($new) {
 
 Write-Host "Waiting $WaitSec s for the task to finish..."
 Start-Sleep -Seconds $WaitSec
-$task = curl.exe -s "$($other.Url)/api/tasks/$id" | ConvertFrom-Json
-$events = curl.exe -s "$($other.Url)/api/tasks/$id/events" | ConvertFrom-Json
+$task = Invoke-MktGet $other.Url "/api/tasks/$id"
+$events = Invoke-MktGet $other.Url "/api/tasks/$id/events"
 $lost = @($events | Where-Object { $_.eventType -eq "LOST" })
 $terms = ($events | ForEach-Object { $_.term } | Sort-Object -Unique) -join ", "
 Write-Host ("Task {0}: {1} on {2}, attempt {3}; terms in its events: {4}" -f $id, $task.status, $task.workerId, $task.attempt, $terms)

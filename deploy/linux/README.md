@@ -11,7 +11,7 @@ Commands below are for Windows PowerShell unless a section says "on the VM".
 - On Windows, note the LAN address of this machine:  `ipconfig`  (IPv4 of the active adapter)
 
 ## 2. Let the VM reach the stack (PowerShell as administrator)
-    New-NetFirewallRule -DisplayName "marketplace broker+api" -Direction Inbound -Protocol TCP -LocalPort 61616,8080 -Action Allow
+    New-NetFirewallRule -DisplayName "marketplace broker+api" -Direction Inbound -Protocol TCP -LocalPort 61616,61617,8080,8081 -Action Allow
 Check from the VM (replace the address with this machine's LAN address):
     timeout 3 bash -c '</dev/tcp/192.168.1.11/61616' && echo broker reachable
     timeout 3 bash -c '</dev/tcp/192.168.1.11/8080' && echo api reachable

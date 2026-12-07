@@ -1,0 +1,4 @@
+policy,runs,makespan_s_mean,makespan_s_sd,mean_queue_wait_s_mean,mean_queue_wait_s_sd,load_sd_s_mean,load_sd_s_sd,avg_sched_s_mean,avg_sched_s_sd
+ROUND_ROBIN,5,19.89,2.86,5.01,0.26,15.80,2.74,4.99,0.26
+LEAST_LOADED,5,19.60,2.55,4.93,0.27,15.63,2.52,4.91,0.27
+BEST_FIT,5,17.98,2.07,5.09,0.04,13.93,2.28,5.07,0.04

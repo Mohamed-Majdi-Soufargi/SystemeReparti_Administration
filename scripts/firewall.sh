@@ -28,6 +28,7 @@ ufw default deny outgoing
 
 ufw allow in from "$ADMIN_CIDR" to any port 22 proto tcp comment 'ssh from the admin network'
 ufw allow out to "$HOST_IP" port 61616 proto tcp comment 'JMS broker'
+ufw allow out to "$HOST_IP" port 61617 proto tcp comment 'JMS standby broker'
 ufw allow out to "$HOST_IP" port 8080 proto tcp comment 'coordinator API'
 ufw allow out to "$HOST_IP" port 8081 proto tcp comment 'coordinator standby API'
 ufw allow out 53 comment 'dns'

@@ -190,7 +190,7 @@ services:
       ARTEMIS_PASSWORD: artemis
       ANONYMOUS_LOGIN: "false"
       EXTRA_ARGS: >-
-        --http-host 0.0.0.0 --relax-jolokia
+        --http-host 0.0.0.0 --relax-jolokia --no-autotune
         --clustered --replicated --slave --host 172.30.0.12
         --staticCluster tcp://172.30.0.11:61616
         --cluster-user cluster --cluster-password cluster-secret
